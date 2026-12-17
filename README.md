@@ -128,7 +128,7 @@ ChromaDB still has to run in Docker for RAG to work.
 **Terminal 1 — ChromaDB (port 8000):**
 
 ```bash
-docker run --name chatbot_chroma -p 8000:8000 -v "$(pwd)/chroma_data:/chroma/chroma" chromadb/chroma:latest
+docker run --name chatbot_chroma -p 8000:8000 -v "$(pwd)/chroma_data:/data" chromadb/chroma:1.4.1
 ```
 
 **Terminal 2 — Backend (port 3001):**

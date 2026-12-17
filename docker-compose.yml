@@ -1,11 +1,11 @@
 services:
   chromadb:
-    image: chromadb/chroma:1.4.4
+    image: chromadb/chroma:1.4.1
     container_name: chatbot_chroma
     ports:
       - "8000:8000"
     volumes:
-      - ./chroma_data:/chroma/chroma
+      - ./chroma_data:/data
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "/bin/bash", "-c", "exec 3<>/dev/tcp/localhost/8000 && printf 'GET /api/v2/heartbeat HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
