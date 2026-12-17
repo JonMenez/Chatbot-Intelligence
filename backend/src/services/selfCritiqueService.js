@@ -32,9 +32,9 @@ const CRITIQUE_TIMEOUT_MS = 45000;
 function createCritiqueLlm() {
   return new ChatGroq({
     apiKey: process.env.GROQ_API_KEY,
-    model: process.env.GROQ_CRITIQUE_MODEL || "llama-3.1-8b-instant",
+    model: process.env.GROQ_CRITIQUE_MODEL || "openai/gpt-oss-20b",
     temperature: 0.0,
-    maxTokens: 1024,
+    maxTokens: 2048,
   });
 }
 

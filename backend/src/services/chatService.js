@@ -25,10 +25,10 @@ User question: "${message}"
 Think step by step and respond clearly, practically, and using MERN analogies.`;
 
   const response = await groqClient.chat.completions.create({
-    model: 'llama-3.3-70b-versatile',
+    model: process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-120b',
     messages: [{ role: 'user', content: prompt }],
     temperature: 0.2,
-    max_tokens: 1000,
+    max_tokens: 2048,
   });
 
   const reply = response.choices?.[0]?.message?.content || response.choices?.[0]?.text || '';

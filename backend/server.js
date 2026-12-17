@@ -1,4 +1,6 @@
 require('dotenv').config();
+const { initLangfuseTracing, shutdownLangfuseTracing } = require('#config/langfuse');
+initLangfuseTracing();
 const express = require('express');
 const cors = require('cors');
 const { isGroqReady } = require('./src/config/groq');
@@ -492,10 +494,48 @@ const server = app.listen(PORT, () => {
 });
 
 // Graceful shutdown
-process.on('SIGINT', () => {
-  console.log('\n⏹️  Shutting down server...');
-  server.close(() => {
-    console.log('✅ Server closed');
+let shuttingDown = false;
+async function gracefulShutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`\n⏹️  Shutting down server (${signal})...`);
+
+  const hardTimeout = setTimeout(() => {
+    console.error('⚠️  Graceful shutdown timed out after 10s, forcing exit');
+    process.exit(1);
+  }, 10_000);
+  hardTimeout.unref();
+
+  try {
+    await new Promise((resolve) => {
+      const closeFallback = setTimeout(() => {
+        console.warn('⚠️  Active connections did not close within 5s, closing all connections...');
+        if (typeof server.closeAllConnections === 'function') {
+          server.closeAllConnections();
+        }
+      }, 5_000);
+      closeFallback.unref();
+
+      server.close(() => {
+        clearTimeout(closeFallback);
+        console.log('✅ Server closed');
+        resolve();
+      });
+
+      if (typeof server.closeIdleConnections === 'function') {
+        server.closeIdleConnections();
+      }
+    });
+
+    await shutdownLangfuseTracing();
+    clearTimeout(hardTimeout);
     process.exit(0);
-  });
-});
+  } catch (error) {
+    console.error(`❌ Error during graceful shutdown: ${error.message || error}`);
+    clearTimeout(hardTimeout);
+    process.exit(1);
+  }
+}
+
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));

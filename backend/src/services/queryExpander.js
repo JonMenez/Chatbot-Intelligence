@@ -13,7 +13,7 @@ const SYNONYM_DICTIONARY = {
   'rag': ['retrieval-augmented generation', 'retrieval augmented generation', 'retrieval system', 'knowledge base search'],
   'hallucination': ['hallucinations', 'errors', 'mistakes', 'false response', 'invented answers', 'factuality'],
   'hallucinations': ['hallucination', 'errors', 'mistakes', 'false response', 'invented answers', 'factuality'],
-  'groq': ['llama', 'inference engine', 'llm backbone', 'llama-3.3-70b-versatile'],
+  'groq': ['llama', 'inference engine', 'llm backbone', 'gpt-oss', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'],
   'embedding': ['embeddings', 'vectors', 'transformers', 'all-MiniLM-L6-v2', 'xenova'],
   'embeddings': ['embedding', 'vectors', 'transformers', 'all-MiniLM-L6-v2', 'xenova'],
   'vectorstore': ['vector store', 'chromadb', 'chroma', 'database', 'collection', 'vector database'],

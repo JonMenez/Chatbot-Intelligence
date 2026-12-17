@@ -29,5 +29,8 @@ backend/node_modules/
 # Documents
 documents
 
+# ChromaDB persistent volume
+chroma_data/
+
 # Local coding-agent scaffolding (not part of the application)
 .agent/

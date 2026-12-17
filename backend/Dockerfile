@@ -1,7 +1,7 @@
-FROM node:20-slim
+FROM node:20.19-slim
 WORKDIR /app
 COPY package*.json ./
-RUN npm install --legacy-peer-deps
+RUN npm ci --omit=dev
 COPY . .
 EXPOSE 3001
-CMD ["npm", "run", "dev"]
+CMD ["node", "server.js"]

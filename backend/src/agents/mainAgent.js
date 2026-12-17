@@ -217,9 +217,9 @@ function createMainAgent() {
   // 1. Initialize and wrap the Chat Model
   const rawLlm = new ChatGroq({
     apiKey: process.env.GROQ_API_KEY,
-    model: process.env.GROQ_MODEL || "llama-3.1-8b-instant",
+    model: process.env.GROQ_MODEL || "openai/gpt-oss-20b",
     temperature: 0.0, // Set to 0.0 for maximum determinism and format compliance
-    maxTokens: 800,
+    maxTokens: 2048,  // Covers both reasoning tokens and final output tokens
   });
 
   const llm = wrapLlmForGroqRobustness(rawLlm);
