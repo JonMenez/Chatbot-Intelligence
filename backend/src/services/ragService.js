@@ -3,7 +3,7 @@ const path = require('path');
 const { Document } = require('@langchain/core/documents');
 const { RecursiveCharacterTextSplitter } = require('@langchain/textsplitters');
 const { Chroma } = require('@langchain/community/vectorstores/chroma');
-const { PDFLoader } = require("@langchain/community/document_loaders/fs/pdf");
+const { loadPdf } = require('#services/pdfLoader');
 const { HuggingFaceTransformersEmbeddings } = require('@langchain/community/embeddings/huggingface_transformers');
 const { getGroqClient, isGroqReady } = require('#config/groq');
 const registryService = require('#services/registryService');
@@ -94,8 +94,8 @@ async function loadTextFile(filePath) {
  */
 async function loadPdfFile(filePath) {
   try {
-    const loader = new PDFLoader(filePath);
-    const docs = await loader.load();
+    const buffer = await fs.promises.readFile(filePath);
+    const docs = await loadPdf(buffer, { source: filePath });
     // Combine text from all pages
     const text = docs.map(doc => doc.pageContent).join('\n\n');
     return text || '';
