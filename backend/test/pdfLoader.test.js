@@ -31,4 +31,8 @@ describe('loadPdf', () => {
     expect(docs[0].pageContent).toContain('Hello Chatbot Intelligence PDF page one');
     expect(docs[1].pageContent).toContain('Second page content verifying pdf-parse v2');
   });
+
+  it('throws when given an empty buffer', async () => {
+    await expect(loadPdf(Buffer.alloc(0))).rejects.toThrow('PDF buffer is empty or invalid');
+  });
 });
