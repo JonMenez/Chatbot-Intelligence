@@ -39,6 +39,9 @@ const RETRIEVAL_CONFIG = {
   scoreThreshold: 0.20,  // Lowered from 0.75 because local MiniLM embeddings yield lower cosine scores (~0.3)
 };
 
+// Micro-batch size for local ONNX CPU embeddings to avoid C++ memory spikes (OOM exit 137)
+const EMBEDDING_BATCH_SIZE = 8;
+
 // LLM parameters for RAG
 const LLM_CONFIG = {
   model: process.env.GROQ_RAG_MODEL || 'openai/gpt-oss-120b',
@@ -263,6 +266,59 @@ async function chunkDocuments(rawDocs) {
 // ============================================================================
 
 /**
+ * Create a memory-safe local HuggingFace embeddings instance.
+ * Overrides embedDocuments to run small batches sequentially instead of
+ * @langchain/community's default batchSize=512 with concurrent Promise.all(),
+ * preventing multi-GB ONNX Runtime C++ memory spikes on large documents.
+ * @returns {HuggingFaceTransformersEmbeddings}
+ */
+function createEmbeddingsModel() {
+  const embeddings = new HuggingFaceTransformersEmbeddings({
+    model: 'Xenova/all-MiniLM-L6-v2',
+    pretrainedOptions: { dtype: 'fp32' },
+  });
+  embeddings.batchSize = EMBEDDING_BATCH_SIZE;
+
+  embeddings.embedDocuments = async function embedDocumentsSequentially(texts) {
+    const cleaned = this.stripNewLines
+      ? texts.map((t) => t.replace(/\n/g, ' '))
+      : texts;
+    const allEmbeddings = [];
+
+    for (let i = 0; i < cleaned.length; i += EMBEDDING_BATCH_SIZE) {
+      const batch = cleaned.slice(i, i + EMBEDDING_BATCH_SIZE);
+      const batchVectors = await this.runEmbedding(batch);
+      allEmbeddings.push(...batchVectors);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+
+    return allEmbeddings;
+  };
+
+  return embeddings;
+}
+
+/**
+ * Add documents to a Chroma vector store in sequential micro-batches
+ * so neither ONNX Runtime nor Chroma HTTP payloads spike container RAM.
+ * @param {Chroma} store - Initialized Chroma vector store
+ * @param {Array<Document>} docs - Chunked LangChain documents
+ * @param {number} batchSize - Chunks per batch
+ */
+async function addDocumentsInBatches(store, docs, batchSize = EMBEDDING_BATCH_SIZE) {
+  const total = docs.length;
+  for (let i = 0; i < total; i += batchSize) {
+    const batch = docs.slice(i, i + batchSize);
+    await store.addDocuments(batch);
+    const processed = Math.min(i + batch.length, total);
+    if (total > batchSize) {
+      logger.info(`Embedded and saved ${processed}/${total} chunks...`);
+    }
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
+
+/**
  * Initialize the RAG system with retry logic
  * Loads documents, chunks them, and creates vector store
  * @param {Object} options - Configuration options
@@ -282,11 +338,9 @@ async function initRag({ maxRetries = 3, initialDelayMs = 1500 } = {}) {
         logger.success(`Created documents directory`);
       }
 
-      // Step 3: Initialize embeddings (✅ Free, runs locally)
+      // Step 3: Initialize embeddings (✅ Free, runs locally, sequential micro-batches)
       logger.info('Initializing Hugging Face embeddings model (Xenova/all-MiniLM-L6-v2)...');
-      const embeddings = new HuggingFaceTransformersEmbeddings({
-        modelName: 'Xenova/all-MiniLM-L6-v2', 
-      });
+      const embeddings = createEmbeddingsModel();
 
       const COLLECTION_NAME = "chatbot_knowledge";
       const CHROMA_URL = process.env.CHROMA_URL || "http://localhost:8000";
@@ -328,6 +382,13 @@ async function initRag({ maxRetries = 3, initialDelayMs = 1500 } = {}) {
         throw new Error(`ChromaDB connection failed: ${err.message}`);
       }
 
+      logger.info('Connecting vector store with Chroma...');
+      vectorStore = new Chroma(embeddings, {
+        collectionName: COLLECTION_NAME,
+        url: CHROMA_URL,
+        collectionMetadata: { "hnsw:space": "cosine" }
+      });
+
       if (shouldIngest) {
         logger.info('Loading documents for initial ingestion in ChromaDB...');
         const rawDocs = await loadDocumentsFromFolder(DOCUMENTS_DIR);
@@ -335,11 +396,7 @@ async function initRag({ maxRetries = 3, initialDelayMs = 1500 } = {}) {
           const docs = await chunkDocuments(rawDocs);
           if (docs.length > 0) {
             logger.info('Saving chunks to persistent ChromaDB database...');
-            await Chroma.fromDocuments(docs, embeddings, {
-              collectionName: COLLECTION_NAME,
-              url: CHROMA_URL,
-              collectionMetadata: { "hnsw:space": "cosine" }
-            });
+            await addDocumentsInBatches(vectorStore, docs);
             logger.success(`Initial ingestion successful: ${docs.length} chunks added to ChromaDB.`);
           } else {
             logger.warn('No chunks generated from documents.');
@@ -348,13 +405,6 @@ async function initRag({ maxRetries = 3, initialDelayMs = 1500 } = {}) {
           logger.warn('No documents found in documents folder. The database will start empty.');
         }
       }
-
-      logger.info('Connecting vector store with Chroma...');
-      vectorStore = new Chroma(embeddings, {
-        collectionName: COLLECTION_NAME,
-        url: CHROMA_URL,
-        collectionMetadata: { "hnsw:space": "cosine" }
-      });
 
       ragReady = true;
       logger.success(`RAG (ChromaDB) initialized successfully.`);
@@ -879,8 +929,8 @@ async function addDocumentToVectorStore(filePath, originalName) {
     throw new Error('Could not generate text chunks from document');
   }
 
-  // Insert into ChromaDB store (will be persisted in DB via HTTP)
-  await vectorStore.addDocuments(docs);
+  // Insert into ChromaDB store in sequential micro-batches to avoid OOM on large files
+  await addDocumentsInBatches(vectorStore, docs);
   logger.success(`Dynamically added ${originalName}: ${docs.length} chunks added`);
   docs.forEach((d, i) => logger.debug(`[addDocumentToVectorStore] Chunk ${i} preview: "${d.pageContent.substring(0, 50).replace(/\n/g, ' ')}..."`));
 
@@ -907,4 +957,5 @@ module.exports = {
   loadDocumentsFromFolder,
   chunkDocuments,
   calculateConfidence,
+  createEmbeddingsModel,
 };

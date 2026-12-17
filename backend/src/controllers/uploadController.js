@@ -70,11 +70,11 @@ async function postUpload(req, res) {
       const filePath = file.path;
       const originalName = file.originalname;
 
+      // Inject document dynamically before persisting registry mapping
+      const result = await addDocumentToVectorStore(filePath, originalName);
+
       // Register the file mapping so startup ingestion uses the proper source
       await registryService.registerDocumentMapping(file.filename, originalName);
-
-      // Inject document dynamically
-      const result = await addDocumentToVectorStore(filePath, originalName);
       results.push(result);
       filesInfo.push({ filename: originalName });
     }
