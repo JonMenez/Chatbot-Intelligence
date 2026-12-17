@@ -293,10 +293,11 @@ async function initRag({ maxRetries = 3, initialDelayMs = 1500 } = {}) {
       const resetDb = process.env.RESET_CHROMA_DB === 'true';
       let shouldIngest = false;
 
-      // Initialize Chroma Client to check status
+      // Initialize Chroma Client and verify connectivity before checking collection status
       try {
         const { ChromaClient } = require("chromadb");
         const client = new ChromaClient({ path: CHROMA_URL });
+        await client.heartbeat();
 
         if (resetDb) {
           logger.warn(`RESET_CHROMA_DB is true. Deleting collection '${COLLECTION_NAME}'...`);
@@ -360,15 +361,25 @@ async function initRag({ maxRetries = 3, initialDelayMs = 1500 } = {}) {
       return;
     } catch (error) {
       ragReady = false;
+      const errorMsg = (error?.message || String(error)).toLowerCase();
+      const errorName = (error?.name || '').toLowerCase();
       const isRateLimit =
-        error?.message?.toString().toLowerCase().includes('quota') ||
-        error?.message?.toString().toLowerCase().includes('rate_limit') ||
-        error?.message?.toString().toLowerCase().includes('429');
+        errorMsg.includes('quota') ||
+        errorMsg.includes('rate_limit') ||
+        errorMsg.includes('429');
+      const isChromaConnectionError =
+        errorName.includes('chromaconnectionerror') ||
+        errorMsg.includes('chromaconnectionerror') ||
+        errorMsg.includes('failed to connect to chromadb') ||
+        errorMsg.includes('chromadb connection failed') ||
+        errorMsg.includes('econnrefused') ||
+        errorMsg.includes('fetch failed');
 
-      if (isRateLimit && attempt < maxRetries) {
+      if ((isRateLimit || isChromaConnectionError) && attempt < maxRetries) {
         const nextDelay = initialDelayMs * attempt;
+        const reason = isRateLimit ? 'Rate limit hit' : 'ChromaDB connection error';
         logger.warn(
-          `Rate limit hit. Retrying in ${nextDelay}ms... (${attempt}/${maxRetries})`
+          `${reason}. Retrying in ${nextDelay}ms... (${attempt}/${maxRetries})`
         );
         await delay(nextDelay);
         continue;
