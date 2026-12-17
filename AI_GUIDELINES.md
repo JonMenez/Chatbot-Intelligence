@@ -16,9 +16,9 @@ This document outlines the strict architectural decisions, constraints, and patt
 - **Volume Behaviors**: Local directories (`./chroma_data` and `./backend/documents`) are volume-mapped for hot-reloading and data persistence. Be hyper-aware of **Anonymous Volumes** masking updated `node_modules`. If deep dependencies crash, the universal fix is `docker-compose down -v`.
 
 ## 3. Strict Operating Rules
-- **Node.js Environment**: The project is securely pinned to **Node >=20.x**. Do not upgrade to unstable major versions (like Node 24) as it disrupts strict peer dependencies in LangChain architectures.
-- **Dependency Management**: Both `/backend` and `/frontend` install cleanly with standard `npm install` / `npm ci` without `--legacy-peer-deps` or `.npmrc`. Keep `@langfuse/*` on `5.x` and `@opentelemetry/*` on `0.223.x` / `api@1.9.x` while pinned to Node 20.
-- **Docker OS Restrictions**: The backend container MUST utilize `FROM node:20-slim` (or any `glibc` Debian-based variant). **NEVER use `node:20-alpine`** for the backend—Alpine uses `musl` which lacks the standard `ld-linux` headers, instantly crashing the local ONNX C++ runtime needed to generate vector embeddings.
+- **Node.js Environment**: The project requires **Node >=20.16** (`>=20.16 <21 || >=22.3`, pinned to `20.19` in `.nvmrc` and Docker). Do not upgrade to unstable major versions (like Node 24) as it disrupts strict peer dependencies in LangChain architectures.
+- **Dependency Management**: Both `/backend` and `/frontend` install cleanly with standard `npm install` / `npm ci` without `--legacy-peer-deps` or `.npmrc`. Keep `@langfuse/*` on `5.x` and `@opentelemetry/*` on `0.223.x` / `api@1.9.x` while pinned to Node 20; keep `@opentelemetry/exporter-trace-otlp-http` and `@opentelemetry/otlp-exporter-base` as direct dependencies because they are required peer dependencies of `@langfuse/otel`.
+- **Docker OS Restrictions**: The backend container MUST utilize `FROM node:20.19-slim` (or any `glibc` Debian-based variant). **NEVER use `node:20-alpine`** for the backend—Alpine uses `musl` which lacks the standard `ld-linux` headers, instantly crashing the local ONNX C++ runtime needed to generate vector embeddings.
 
 ## 4. RAG Implementation Standards
 - **Prompt Engineering**: The application implements strict anti-hallucination chains. Never remove the fallback prompt constraint: *"I don't have enough information in the knowledge base to answer this accurately."*
