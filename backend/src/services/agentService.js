@@ -59,7 +59,6 @@ async function runAgentChat(message, chatHistory = [], thread_id = 'default_thre
         ? {
             callbacks: [langfuseHandler],
             runName: 'agent_chat_sync',
-            metadata: { langfuseSessionId: thread_id },
           }
         : {}),
     };
@@ -151,7 +150,6 @@ async function runAgentStream({ message, chatHistory = [], res, thread_id = 'def
         ? {
             callbacks: [langfuseHandler],
             runName: 'agent_chat_stream',
-            metadata: { langfuseSessionId: thread_id },
           }
         : {}),
     };
