@@ -73,6 +73,7 @@ export async function postDocumentUpload(files) {
   
   const res = await chatApi.post('/upload', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 300000, // Allow up to 5 minutes for large PDF CPU embedding
   });
   return res.data;
 }
