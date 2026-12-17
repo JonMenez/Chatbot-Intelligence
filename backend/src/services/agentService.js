@@ -1,6 +1,6 @@
 const { createMainAgent } = require('../agents/mainAgent');
 const { HumanMessage, AIMessage } = require('@langchain/core/messages');
-const { CallbackHandler } = require("langfuse-langchain");
+const { createLangfuseHandler } = require('#config/langfuse');
 const { runSelfCritique, streamSelfCritique } = require('./selfCritiqueService');
 
 // Initialize the agent executor globally
@@ -47,27 +47,27 @@ async function runAgentChat(message, chatHistory = [], thread_id = 'default_thre
   const messages = [new HumanMessage(message)];
 
   const startTime = Date.now();
-  let langfuseHandler;
   try {
     console.log(`[AgentService] 🧠 Invoking agent for query: "${message.substring(0, 50)}..."`);
-    
-    // Initialize Langfuse handler for this run
-    langfuseHandler = new CallbackHandler({
-      secretKey: process.env.LANGFUSE_SECRET_KEY,
-      publicKey: process.env.LANGFUSE_PUBLIC_KEY,
-      baseUrl: process.env.LANGFUSE_BASE_URL,
-      sessionId: thread_id,
-      runName: "agent_chat_sync"
-    });
+
+    // Initialize optional Langfuse handler (null when Langfuse env vars are missing)
+    const langfuseHandler = createLangfuseHandler({ sessionId: thread_id });
+    const invokeConfig = {
+      recursionLimit: 20,
+      configurable: { thread_id },
+      ...(langfuseHandler
+        ? {
+            callbacks: [langfuseHandler],
+            runName: 'agent_chat_sync',
+            metadata: { langfuseSessionId: thread_id },
+          }
+        : {}),
+    };
 
     // Phase 1: Invoke the agent silently to get the full response
     const response = await agent.invoke(
       { messages: messages },
-      { 
-        recursionLimit: 20,
-        configurable: { thread_id },
-        callbacks: [langfuseHandler]
-      }
+      invokeConfig
     );
 
     const responseMessages = response.messages;
@@ -108,13 +108,6 @@ async function runAgentChat(message, chatHistory = [], thread_id = 'default_thre
   } catch (error) {
     console.error(`[AgentService] ❌ Error running agent: ${error.message}`);
     throw error;
-  } finally {
-    // Ensure traces are flushed to Langfuse
-    if (typeof langfuseHandler !== 'undefined') {
-      console.log(`[AgentService] 📤 Flushing traces to Langfuse...`);
-      await langfuseHandler.flushAsync();
-      console.log(`[AgentService] 📤 Langfuse traces flushed successfully.`);
-    }
   }
 }
 
@@ -148,24 +141,24 @@ async function runAgentStream({ message, chatHistory = [], res, thread_id = 'def
   // Phase 1: Invoke the agent silently
   sendEvent({ type: 'thinking', content: 'Procesando consulta...' });
 
-  let langfuseHandler;
   try {
-    // Initialize Langfuse handler for this stream run
-    langfuseHandler = new CallbackHandler({
-      secretKey: process.env.LANGFUSE_SECRET_KEY,
-      publicKey: process.env.LANGFUSE_PUBLIC_KEY,
-      baseUrl: process.env.LANGFUSE_BASE_URL,
-      sessionId: thread_id,
-      runName: "agent_chat_stream"
-    });
+    // Initialize optional Langfuse handler (null when Langfuse env vars are missing)
+    const langfuseHandler = createLangfuseHandler({ sessionId: thread_id });
+    const invokeConfig = {
+      recursionLimit: 20,
+      configurable: { thread_id },
+      ...(langfuseHandler
+        ? {
+            callbacks: [langfuseHandler],
+            runName: 'agent_chat_stream',
+            metadata: { langfuseSessionId: thread_id },
+          }
+        : {}),
+    };
 
     const response = await agent.invoke(
       { messages: messages },
-      {
-        recursionLimit: 20,
-        configurable: { thread_id },
-        callbacks: [langfuseHandler]
-      }
+      invokeConfig
     );
 
     const responseMessages = response.messages;
@@ -221,13 +214,6 @@ async function runAgentStream({ message, chatHistory = [], res, thread_id = 'def
     console.error(`[AgentService] ❌ Error in agent processing: ${error.message}`);
     sendEvent({ type: 'error', error: error.message || 'Processing failed' });
     res.end();
-  } finally {
-    // Ensure traces are flushed to Langfuse before ending completely
-    if (typeof langfuseHandler !== 'undefined') {
-      console.log(`[AgentService] 📤 Flushing traces to Langfuse...`);
-      await langfuseHandler.flushAsync();
-      console.log(`[AgentService] 📤 Langfuse traces flushed successfully.`);
-    }
   }
 }
 

@@ -1,4 +1,6 @@
 require('dotenv').config();
+const { initLangfuseTracing, shutdownLangfuseTracing } = require('#config/langfuse');
+initLangfuseTracing();
 const express = require('express');
 const cors = require('cors');
 const { isGroqReady } = require('./src/config/groq');
@@ -492,10 +494,17 @@ const server = app.listen(PORT, () => {
 });
 
 // Graceful shutdown
-process.on('SIGINT', () => {
-  console.log('\n⏹️  Shutting down server...');
+let shuttingDown = false;
+async function gracefulShutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`\n⏹️  Shutting down server (${signal})...`);
+  await shutdownLangfuseTracing();
   server.close(() => {
     console.log('✅ Server closed');
     process.exit(0);
   });
-});
+}
+
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));

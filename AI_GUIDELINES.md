@@ -17,7 +17,7 @@ This document outlines the strict architectural decisions, constraints, and patt
 
 ## 3. Strict Operating Rules
 - **Node.js Environment**: The project is securely pinned to **Node >=20.x**. Do not upgrade to unstable major versions (like Node 24) as it disrupts strict peer dependencies in LangChain architectures.
-- **Dependency Management**: Deep dependency additions to `/frontend` or `/backend` MUST use the `--legacy-peer-deps` flag to circumvent strict tree conflicts between nested `@langchain/community` packages and tools like `pdf-parse` or ONNX.
+- **Dependency Management**: Both `/backend` and `/frontend` install cleanly with standard `npm install` / `npm ci` without `--legacy-peer-deps` or `.npmrc`. Keep `@langfuse/*` on `5.x` and `@opentelemetry/*` on `0.223.x` / `api@1.9.x` while pinned to Node 20.
 - **Docker OS Restrictions**: The backend container MUST utilize `FROM node:20-slim` (or any `glibc` Debian-based variant). **NEVER use `node:20-alpine`** for the backend—Alpine uses `musl` which lacks the standard `ld-linux` headers, instantly crashing the local ONNX C++ runtime needed to generate vector embeddings.
 
 ## 4. RAG Implementation Standards
