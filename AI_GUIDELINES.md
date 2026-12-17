@@ -6,7 +6,7 @@ This document outlines the strict architectural decisions, constraints, and patt
 - **Core Stack**: MERN (MongoDB, Express, React, Node.js).
 - **Frontend Engine**: React 19 + Vite + TailwindCSS.
 - **AI / LLM Orchestration**: `@langchain` ecosystem exclusively.
-- **Inference Engine**: LLaMA-3 (hosted on Groq) via `@langchain/groq`.
+- **Inference Engine**: Groq-hosted models (`openai/gpt-oss-20b` for agent/self-critique via `@langchain/groq`, `openai/gpt-oss-120b` for direct RAG/chat).
 - **Embeddings Layer**: Run completely locally via HuggingFace's `all-MiniLM-L6-v2` (`@huggingface/transformers` backed by ONNX Runtime).
 - **Vector Database**: ChromaDB (Running as a standalone persistent Docker container).
 

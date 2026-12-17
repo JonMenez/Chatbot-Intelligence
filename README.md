@@ -35,7 +35,7 @@ An LLM-as-a-judge helper (`evaluateRagResponse` in `ragService.js`) can score an
 | Frontend | React 19, Vite, Tailwind CSS 4 (`frontend/`) |
 | Backend | Express 5, Node 20 (`backend/server.js`) |
 | Agent | LangGraph `createReactAgent` (ReAct) |
-| LLMs | Groq. Agent default: `llama-3.1-8b-instant` (`GROQ_MODEL` in `mainAgent.js`). Self-critique default: `llama-3.1-8b-instant` (`GROQ_CRITIQUE_MODEL`). Direct RAG pipeline: `llama-3.3-70b-versatile` (hardcoded in `LLM_CONFIG` inside `ragService.js`, not an env var). |
+| LLMs | Groq. Agent default: `openai/gpt-oss-20b` (`GROQ_MODEL` in `mainAgent.js`). Self-critique default: `openai/gpt-oss-20b` (`GROQ_CRITIQUE_MODEL`). Direct RAG pipeline: `openai/gpt-oss-120b` (`GROQ_RAG_MODEL` in `ragService.js`). |
 | Embeddings | Local `all-MiniLM-L6-v2` (Xenova / ONNX) |
 | Vector store | ChromaDB (Docker), collection `chatbot_knowledge` |
 | Observability | Optional Langfuse |

@@ -14,9 +14,9 @@ Think of it like a MERN developer looking up documentation before writing an ans
 
 Our implementation uses:
 
-- **Groq LLaMA 3.3 70B**: The language model (inference engine)
+- **Groq (openai/gpt-oss-120b & openai/gpt-oss-20b)**: The language models (inference engine)
 - **HuggingFace Transformers**: Local embeddings (Xenova/all-MiniLM-L6-v2)
-- **MemoryVectorStore**: In-memory vector database for similarity search
+- **ChromaDB**: Persistent Docker vector database for similarity search
 - **LangChain.js**: Framework orchestrating the entire pipeline
 
 ### The RAG Pipeline (Step-by-Step)
@@ -38,9 +38,8 @@ Our implementation uses:
    - ~30-60 seconds for 100 documents on modern hardware
 
 4. **Vector Storage**
-   - Chunks and their embeddings stored in MemoryVectorStore
-   - Currently in-memory (resets on server restart)
-   - Future: Persist to SQLite or Supabase
+   - Chunks and their embeddings stored in ChromaDB (`chatbot_knowledge` collection)
+   - Persisted to disk via Docker volume (`./chroma_data:/data`)
 
 5. **Retrieval (Query Time)**
    - User asks a question
@@ -49,7 +48,7 @@ Our implementation uses:
    - Context assembled and sent to Groq
 
 6. **Response Generation**
-   - Groq LLaMA model receives system prompt + context + question
+   - Groq LLM receives system prompt + context + question
    - System prompt includes guardrails to prevent hallucinations
    - Model generates response grounded in retrieved context
    - Response returned with confidence score and source attribution
@@ -61,18 +60,18 @@ Groq is:
 - **Free tier**: Generous rate limits for development
 - **OpenAI-compatible**: Drop-in replacement for OpenAI API
 
-We use the `llama-3.3-70b-versatile` model:
-- 70 billion parameters
-- Excellent for reasoning and code
+We use `openai/gpt-oss-120b` for direct RAG/chat (and `openai/gpt-oss-20b` for the LangGraph agent and self-critique pass):
+- 120 billion parameters (`gpt-oss-120b`) / 20 billion parameters (`gpt-oss-20b`)
+- Strong reasoning, tool calling, and code capabilities
 - Good knowledge cut-off (training data)
 - Temperature set to 0.1 for factual responses
 
 ### Groq API Configuration
 
 ```
-Model: llama-3.3-70b-versatile
+Model: openai/gpt-oss-120b (RAG) / openai/gpt-oss-20b (Agent & Self-Critique)
 Temperature: 0.1 (low = more factual, less creative)
-Max tokens: 800 (limits response length for conciseness)
+Max tokens: 2048 (covers reasoning budget plus concise output)
 Top-p: 0.9 (nucleus sampling for quality)
 Timeout: 20 seconds
 Retries: Automatic retry with exponential backoff
@@ -136,7 +135,7 @@ Model: `Xenova/all-MiniLM-L6-v2`
     "llmTime": 1200,
     "totalTime": 1242,
     "documentsRetrieved": 4,
-    "modelUsed": "llama-3.3-70b-versatile",
+    "modelUsed": "openai/gpt-oss-120b",
     "confidenceReasoning": "Retrieved 4 relevant documents"
   }
 }

@@ -41,9 +41,9 @@ const RETRIEVAL_CONFIG = {
 
 // LLM parameters for RAG
 const LLM_CONFIG = {
-  model: 'llama-3.3-70b-versatile',
+  model: process.env.GROQ_RAG_MODEL || 'openai/gpt-oss-120b',
   temperature: 0.1,      // Reduced from 0.3 to 0.1 for less creativity (more factual)
-  max_tokens: 800,       // Reduced from 1000 to keep responses concise
+  max_tokens: 2048,      // Includes reasoning budget plus concise output
   top_p: 0.9,            // Nucleus sampling for quality
 };
 
