@@ -1,5 +1,7 @@
 # Ethereal Intelligence
 
+[![Backend CI](https://github.com/JonMenez/Chatbot-Intelligence/actions/workflows/ci.yml/badge.svg)](https://github.com/JonMenez/Chatbot-Intelligence/actions/workflows/ci.yml)
+
 A document-grounded RAG chatbot and a tool-using LangGraph agent, built as a portfolio project to demonstrate practical AI engineering: local embeddings, a custom tool-loop breaker, and a self-critique pass.
 
 **Live demo:** TODO — add a hosted URL here.
@@ -14,16 +16,18 @@ The React UI (`frontend/src/hooks/useChat.js`) exposes two modes:
 ### Implemented in this repository
 
 - **RAG pipeline** (`backend/src/services/ragService.js`): `RecursiveCharacterTextSplitter` (chunk size 1000, overlap 200), top-5 similarity search with a 0.20 score threshold, and dictionary-based query expansion (`backend/src/services/queryExpander.js`).
-- **Local embeddings + ChromaDB**: `Xenova/all-MiniLM-L6-v2` via `@langchain/community` Hugging Face Transformers embeddings; persistent collection `chatbot_knowledge` (cosine space). Chroma runs in Docker. Documents can also be ingested at runtime through `POST /upload`.
+- **Local embeddings + ChromaDB**: `Xenova/all-MiniLM-L6-v2` via `@langchain/community` Hugging Face Transformers embeddings; persistent collection `chatbot_knowledge` (cosine space). Chroma runs in Docker. Documents can also be ingested at runtime through `POST /upload`. Chunks are embedded and written to Chroma in sequential micro-batches of 8 to keep CPU/ONNX memory bounded on large PDFs.
 - **LangGraph ReAct agent** (`backend/src/agents/mainAgent.js`): `createReactAgent` with three tools:
   - `search_knowledge_base` — `backend/src/tools/ragSearchTool.js`
   - `registry_tool` — `backend/src/tools/registryTool.js`
   - `calculator_tool` — `backend/src/tools/calculatorTool.js` (input is sanitized; the expression is then evaluated with `new Function`)
 - **Loop-breaker and tool-call repair** — `postModelHook` in `backend/src/agents/mainAgent.js` (see below).
 - **Self-critique pass** — `backend/src/services/selfCritiqueService.js`, invoked from `backend/src/services/agentService.js`.
-- **SSE streaming** — in RAG mode, tokens are streamed as the model produces them (`answerWithRagStream`). In agent mode the flow is two-phase: the graph is invoked to completion, then the critiqued answer is streamed. The events the backend actually emits are `thinking`, `stream`, and `final_response`.
+- **SSE streaming** — in RAG mode, tokens are streamed as the model produces them (`answerWithRagStream`). In agent mode the flow is two-phase: the graph is invoked to completion, then the critiqued answer is streamed. The events the backend actually emits are `thinking`, `stream`, `final_response`, and `error`.
 - **Prompt-level grounding** — anti-hallucination instructions in the RAG system prompt when context is missing or below the similarity threshold.
-- **Optional Langfuse traces** — the `langfuse-langchain` callback in `agentService.js` is used when the Langfuse environment variables are set.
+- **Optional Langfuse traces** — Langfuse v5 on OpenTelemetry (`@langfuse/otel` + `@langfuse/langchain`), configured in `backend/src/config/langfuse.js` and attached to agent runs in `agentService.js`. Tracing is enabled only when `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are set; spans are batched and flushed on shutdown.
+- **Rate limiting** — `express-rate-limit` in `backend/server.js`: 20 requests/min per IP shared across `/chat`, `/rag`, and `/agent/*`, and 5 requests/min per IP on `/upload`. Over the limit, the API returns `429` before any LLM, Chroma, or Multer work happens.
+- **Tests and CI** — Vitest suite in `backend/test/` (`npm test`), run on every push to `main` and on pull requests by GitHub Actions (`.github/workflows/ci.yml`).
 - **Session memory** — LangGraph `MemorySaver` keyed by `thread_id`. This is in-memory only and does not survive a process restart.
 
 An LLM-as-a-judge helper (`evaluateRagResponse` in `ragService.js`) can score answer faithfulness, and a route is declared in `backend/src/routes/ragRoutes.js`, but **`server.js` does not mount `POST /rag/evaluate`**, so it is not reachable in the running app.
@@ -33,12 +37,13 @@ An LLM-as-a-judge helper (`evaluateRagResponse` in `ragService.js`) can score an
 | Layer | What this repository uses |
 | --- | --- |
 | Frontend | React 19, Vite, Tailwind CSS 4 (`frontend/`) |
-| Backend | Express 5, Node 20 (`backend/server.js`) |
+| Backend | Express 5, Node 20.19 (`backend/server.js`) |
 | Agent | LangGraph `createReactAgent` (ReAct) |
-| LLMs | Groq. Agent default: `openai/gpt-oss-20b` (`GROQ_MODEL` in `mainAgent.js`). Self-critique default: `openai/gpt-oss-20b` (`GROQ_CRITIQUE_MODEL`). Direct RAG pipeline: `openai/gpt-oss-120b` (`GROQ_RAG_MODEL` in `ragService.js`). |
+| LLMs | Groq. Agent default: `openai/gpt-oss-20b` (`GROQ_MODEL` in `mainAgent.js`). Self-critique default: `openai/gpt-oss-20b` (`GROQ_CRITIQUE_MODEL`). Direct RAG pipeline: `openai/gpt-oss-120b` (`GROQ_RAG_MODEL` in `ragService.js`). Plain chat: `openai/gpt-oss-120b` (`GROQ_CHAT_MODEL` in `chatService.js`). |
 | Embeddings | Local `all-MiniLM-L6-v2` (Xenova / ONNX) |
 | Vector store | ChromaDB (Docker), collection `chatbot_knowledge` |
-| Observability | Optional Langfuse |
+| Observability | Optional Langfuse (v5, OpenTelemetry) |
+| Testing | Vitest, GitHub Actions |
 
 There is no MongoDB in this project.
 
@@ -88,7 +93,7 @@ flowchart TD
 
 ### Requirements
 
-- Node.js 20+ (see `.nvmrc` and `engines` in each package)
+- Node.js 20.19 for the backend (`backend/.nvmrc`). The backend `engines` field requires `>=20.16 <21 || >=22.3` because of `pdf-parse` v2; older Node 20 releases will fail. Run `nvm use` inside `backend/` and `frontend/`.
 - npm 10+
 - Docker and Docker Compose (required for ChromaDB)
 - A Groq API key
@@ -103,6 +108,8 @@ cp frontend/.env.example frontend/.env
 ```
 
 `GROQ_API_KEY` is required. Every other variable the code reads is optional and documented in those files. Docker Compose loads `backend/.env` and `frontend/.env`, and also sets `CHROMA_URL=http://chromadb:8000` on the backend service.
+
+`TRUST_PROXY` controls Express' `trust proxy` setting, which rate limiting uses to resolve the client IP. Leave it at `false` (the default) when the backend is exposed directly, as in the Docker Compose setup; otherwise clients can spoof `X-Forwarded-For` to bypass the limits. Set it to `1` when the backend runs behind a single reverse proxy.
 
 ### Method 1: Docker Compose (recommended)
 
@@ -119,7 +126,7 @@ docker compose up -d --build
 
 Logs: `docker compose logs -f backend` (or `frontend` / `chromadb`). Stop with `docker compose down`.
 
-If a container fails because of stale anonymous `node_modules` volumes or an ONNX / Alpine linking error, reset with `docker compose down -v` and rebuild. The backend image must stay on a glibc base (`node:20-slim`); Alpine will break the local embedding runtime.
+If a container fails because of stale anonymous `node_modules` volumes or an ONNX / Alpine linking error, reset with `docker compose down -v` and rebuild. The backend image must stay on a glibc base (`node:20.19-slim`); Alpine will break the local embedding runtime.
 
 ### Method 2: Hybrid local mode (Node.js + Docker ChromaDB)
 
@@ -151,6 +158,14 @@ Open http://localhost:5173.
 
 Sample files for a first RAG query live in `backend/documents/` (`info.txt`, `penguins_test.txt`).
 
+### Running tests
+
+```bash
+npm --prefix backend test
+```
+
+The suite needs no Groq key, ChromaDB, or network access: external services are mocked. The rate-limit test binds an HTTP server on `127.0.0.1`.
+
 ### Troubleshooting
 
 - **`GROQ_API_KEY` missing:** add it to `backend/.env` and restart the backend. `GET /health` reports whether the key is configured and whether the Groq client initialized.
@@ -161,16 +176,18 @@ Sample files for a first RAG query live in `backend/documents/` (`info.txt`, `pe
 
 These are the routes `backend/server.js` actually mounts:
 
-| Method | Path | Description |
-| --- | --- | --- |
-| `GET` | `/` | Static API status page |
-| `GET` | `/health` | Server status, Groq readiness, and whether `GROQ_API_KEY` is set |
-| `POST` | `/chat` | Plain chat completion (no RAG retrieval, no agent tools) |
-| `POST` | `/rag` | Direct RAG QA. Set `stream: true` in the body to use SSE |
-| `POST` | `/upload` | Upload documents and ingest them into ChromaDB |
-| `GET` | `/documents` | List files in the documents directory |
-| `POST` | `/agent/chat` | LangGraph agent, JSON response (includes a self-critique pass) |
-| `POST` | `/agent/chat/stream` | LangGraph agent, SSE (`thinking`, `stream`, `final_response`) |
+| Method | Path | Rate limit (per IP) | Description |
+| --- | --- | --- | --- |
+| `GET` | `/` | — | Static API status page |
+| `GET` | `/health` | — | Server status, Groq readiness, and whether `GROQ_API_KEY` is set |
+| `POST` | `/chat` | 20/min (shared LLM budget) | Plain chat completion (no RAG retrieval, no agent tools) |
+| `POST` | `/rag` | 20/min (shared LLM budget) | Direct RAG QA. Set `stream: true` in the body to use SSE |
+| `POST` | `/upload` | 5/min | Upload documents and ingest them into ChromaDB |
+| `GET` | `/documents` | — | List files in the documents directory |
+| `POST` | `/agent/chat` | 20/min (shared LLM budget) | LangGraph agent, JSON response (includes a self-critique pass) |
+| `POST` | `/agent/chat/stream` | 20/min (shared LLM budget) | LangGraph agent, SSE (`thinking`, `stream`, `final_response`, `error`) |
+
+Rate-limited requests receive `429` with a JSON `error` message and standard `RateLimit-*` headers.
 
 `POST /rag/evaluate` is defined in `backend/src/routes/ragRoutes.js` but is **not** mounted by `server.js`.
 
@@ -178,18 +195,18 @@ These are the routes `backend/server.js` actually mounts:
 
 Current limitations of the running app:
 
-- Agent SSE emits `thinking`, `stream`, and `final_response` only. The frontend has handlers for `tool_call`, but the backend does not send that event.
+- Agent SSE emits `thinking`, `stream`, `final_response`, and `error` only. The frontend has handlers for `tool_call`, but the backend does not send that event.
 - The faithfulness eval helper and `POST /rag/evaluate` are not mounted on the running server.
 - Conversation memory is in-process (`MemorySaver`) and is lost on restart.
-- There is no automated test runner yet (`npm test` in `backend/` exits with an error). Ad-hoc scripts exist under `backend/test-*.js`.
+- Rate limiting uses the in-memory store, so counters reset on restart and are not shared across multiple backend instances.
+- CI covers the backend only; the frontend has no automated tests yet. Older ad-hoc scripts also remain under `backend/test-*.js`.
 
 Other known gaps, for a later pass:
 
-- Dockerfiles currently start development servers, not production builds.
+- The frontend Dockerfile runs the Vite dev server, not a production build. The backend image runs `node server.js` with production dependencies only, but Docker Compose bind-mounts the source for local development.
 - The `Discover` and `Profile` UI pages are placeholders.
-- Rate limiting is implemented in `backend/src/app.js`, but the running entrypoint is `server.js`, which does not use that limiter.
 
-Roadmap (not implemented here): mount and document the eval endpoint and publish a faithfulness table; stream intermediate tool events in agent mode; persist session memory; add a unit-test runner and CI; ship a hosted demo and production Docker images.
+Roadmap (not implemented here): mount and document the eval endpoint and publish a faithfulness table; stream intermediate tool events in agent mode; persist session memory; add frontend tests to CI; ship a hosted demo and a production frontend image.
 
 ## Demo
 
