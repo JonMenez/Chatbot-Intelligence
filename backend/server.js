@@ -3,6 +3,7 @@ const { initLangfuseTracing, shutdownLangfuseTracing } = require('#config/langfu
 const express = require('express');
 const cors = require('cors');
 const rateLimit = require('express-rate-limit');
+const { parseTrustProxy } = require('#config/trustProxy');
 const { isGroqReady } = require('./src/config/groq');
 const { postChat } = require('./src/controllers/chatController');
 const { postRag, initRag } = require('./src/controllers/ragController');
@@ -10,7 +11,9 @@ const { uploadMiddleware, postUpload, getDocuments } = require('./src/controller
 const agentRoutes = require('./src/routes/agentRoutes');
 
 const app = express();
-app.set('trust proxy', 1);
+// Only trust X-Forwarded-For when explicitly running behind a reverse proxy.
+// Trusting it by default lets clients spoof their IP and bypass rate limiting.
+app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
 
 // CORS configuration - Permissive for development
 app.use(cors({

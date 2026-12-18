@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vites
 
 const require = createRequire(import.meta.url);
 
+const dotenvPath = require.resolve('dotenv');
 const chromadbPath = require.resolve('chromadb');
 const groqConfigPath = require.resolve('../src/config/groq');
 const langfuseConfigPath = require.resolve('../src/config/langfuse');
@@ -12,6 +13,7 @@ const agentServicePath = require.resolve('../src/services/agentService');
 const serverPath = require.resolve('../server');
 
 const mockedPaths = [
+  dotenvPath,
   chromadbPath,
   groqConfigPath,
   langfuseConfigPath,
@@ -22,6 +24,10 @@ const mockedPaths = [
 ];
 
 const cachedOriginals = new Map();
+
+// The test server listens on 127.0.0.1, so with `trust proxy` disabled the
+// rate-limit key is always the socket address, never X-Forwarded-For.
+const CLIENT_IP = '127.0.0.1';
 
 describe('server.js rate limiting on LLM and upload routes', () => {
   const chromaHeartbeatSpy = vi.fn();
@@ -43,8 +49,14 @@ describe('server.js rate limiting on LLM and upload routes', () => {
 
   let server = null;
   let baseUrl = '';
+  let app = null;
+  let llmLimiter = null;
+  let uploadLimiter = null;
+  const originalTrustProxy = process.env.TRUST_PROXY;
 
   beforeAll(async () => {
+    // Exercise the default: TRUST_PROXY unset
+    delete process.env.TRUST_PROXY;
     for (const modulePath of mockedPaths) {
       cachedOriginals.set(modulePath, require.cache[modulePath]);
       delete require.cache[modulePath];
@@ -57,6 +69,14 @@ describe('server.js rate limiting on LLM and upload routes', () => {
         delete require.cache[key];
       }
     }
+
+    // Stub dotenv so a local backend/.env cannot inject TRUST_PROXY or other config
+    require.cache[dotenvPath] = {
+      id: dotenvPath,
+      filename: dotenvPath,
+      loaded: true,
+      exports: { config: () => ({ parsed: {} }) },
+    };
 
     class MockChromaClient {
       heartbeat() {
@@ -126,7 +146,7 @@ describe('server.js rate limiting on LLM and upload routes', () => {
       },
     };
 
-    const { app } = require('../server');
+    ({ app, llmLimiter, uploadLimiter } = require('../server'));
 
     // Importing server.js must have zero startup side effects
     expect(initLangfuseSpy).not.toHaveBeenCalled();
@@ -161,16 +181,28 @@ describe('server.js rate limiting on LLM and upload routes', () => {
       }
     }
     vi.restoreAllMocks();
+
+    if (originalTrustProxy === undefined) {
+      delete process.env.TRUST_PROXY;
+    } else {
+      process.env.TRUST_PROXY = originalTrustProxy;
+    }
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
+    // Each test starts with a fresh budget for the (single) test client
+    await llmLimiter.resetKey(CLIENT_IP);
+    await uploadLimiter.resetKey(CLIENT_IP);
+  });
+
+  it('disables trust proxy by default when TRUST_PROXY is unset', () => {
+    expect(app.get('trust proxy')).toBe(false);
   });
 
   it('returns HTTP 429 after 20 req/min across LLM routes without calling Groq or Chroma', async () => {
     const clientHeaders = {
       'Content-Type': 'application/json',
-      'X-Forwarded-For': '203.0.113.10',
     };
 
     // Consume the 20-request budget across active LLM endpoints
@@ -221,19 +253,45 @@ describe('server.js rate limiting on LLM and upload routes', () => {
     expect(runAgentChatSpy).not.toHaveBeenCalled();
 
     // Health check remains unaffected for the rate-limited client IP
-    const healthRes = await fetch(`${baseUrl}/health`, {
-      headers: { 'X-Forwarded-For': '203.0.113.10' },
-    });
+    const healthRes = await fetch(`${baseUrl}/health`);
     expect(healthRes.status).toBe(200);
   });
 
-  it('returns HTTP 429 after 5 req/min on POST /upload before touching Multer, Groq, or Chroma', async () => {
-    const ipHeader = { 'X-Forwarded-For': '203.0.113.20' };
+  it('does not let a spoofed X-Forwarded-For bypass the LLM limit by default', async () => {
+    // Every request claims to come from a different client IP
+    for (let i = 0; i < 20; i++) {
+      const res = await fetch(`${baseUrl}/rag`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-For': `198.51.100.${i + 1}`,
+        },
+        body: JSON.stringify({ message: `spoofed ${i}` }),
+      });
+      expect(res.status).toBe(200);
+    }
 
+    vi.clearAllMocks();
+
+    const spoofedRes = await fetch(`${baseUrl}/rag`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Forwarded-For': '198.51.100.250',
+      },
+      body: JSON.stringify({ message: 'spoofed over the limit' }),
+    });
+
+    expect(spoofedRes.status).toBe(429);
+    expect(spoofedRes.headers.get('ratelimit-remaining')).toBe('0');
+    expect(answerWithRagSpy).not.toHaveBeenCalled();
+  });
+
+  it('returns HTTP 429 after 5 req/min on POST /upload before touching Multer, Groq, or Chroma', async () => {
     for (let i = 0; i < 5; i++) {
       const res = await fetch(`${baseUrl}/upload`, {
         method: 'POST',
-        headers: { ...ipHeader, 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
       expect(res.status).toBe(400);
@@ -246,7 +304,6 @@ describe('server.js rate limiting on LLM and upload routes', () => {
 
     const limitedUpload = await fetch(`${baseUrl}/upload`, {
       method: 'POST',
-      headers: ipHeader,
       body: form,
     });
 
