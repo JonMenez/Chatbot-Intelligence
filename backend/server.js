@@ -1,8 +1,8 @@
 require('dotenv').config();
 const { initLangfuseTracing, shutdownLangfuseTracing } = require('#config/langfuse');
-initLangfuseTracing();
 const express = require('express');
 const cors = require('cors');
+const rateLimit = require('express-rate-limit');
 const { isGroqReady } = require('./src/config/groq');
 const { postChat } = require('./src/controllers/chatController');
 const { postRag, initRag } = require('./src/controllers/ragController');
@@ -10,6 +10,7 @@ const { uploadMiddleware, postUpload, getDocuments } = require('./src/controller
 const agentRoutes = require('./src/routes/agentRoutes');
 
 const app = express();
+app.set('trust proxy', 1);
 
 // CORS configuration - Permissive for development
 app.use(cors({
@@ -21,6 +22,23 @@ app.use(cors({
 // Increase payload size limit
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
+
+// Rate limiting for LLM and upload endpoints
+const llmLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 20,             // 20 requests per minute per IP
+  message: { error: 'Too many requests. Please try again in a minute.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const uploadLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 5,              // 5 requests per minute per IP
+  message: { error: 'Upload limit reached. Please try again in a minute.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 
 // Reuse shared Groq configuration to avoid prompt/logic duplication.
 const groqReady = isGroqReady();
@@ -444,19 +462,19 @@ app.get('/', (req, res) => {
 });
 
 // Chat endpoint (single source of truth lives in chatService.js)
-app.post('/chat', postChat);
+app.post('/chat', llmLimiter, postChat);
 
 // RAG endpoint
-app.post('/rag', postRag);
+app.post('/rag', llmLimiter, postRag);
 
 // Document upload endpoint for RAG
-app.post('/upload', uploadMiddleware, postUpload);
+app.post('/upload', uploadLimiter, uploadMiddleware, postUpload);
 
 // Document list endpoint for RAG
 app.get('/documents', getDocuments);
 
 // Agent endpoint (Replaces the direct RAG flow)
-app.use('/agent', agentRoutes);
+app.use('/agent', llmLimiter, agentRoutes);
 
 // Health check endpoint
 app.get('/health', (req, res) => {
@@ -479,63 +497,73 @@ app.use((req, res) => {
   });
 });
 
-initRag().catch((error) => {
-  console.error('❌ RAG initialization failed during server startup:', error.message || error);
-});
+if (require.main === module) {
+  initLangfuseTracing();
 
-const PORT = process.env.PORT || 3001;
-const server = app.listen(PORT, () => {
-  console.log(`\n🚀 Chatbot AI API started`);
-  console.log(`📍 Server running on http://localhost:${PORT}`);
-  console.log(`🌐 Frontend can connect to: http://localhost:${PORT}/chat`);
-  console.log(`🔑 Groq: ${groqReady ? '✅ Connected' : '❌ NOT connected'}`);
-  console.log(`🔐 CORS: Enabled for development`);
-  console.log(`✨ Press Ctrl+C to stop\n`);
-});
+  initRag().catch((error) => {
+    console.error('❌ RAG initialization failed during server startup:', error.message || error);
+  });
 
-// Graceful shutdown
-let shuttingDown = false;
-async function gracefulShutdown(signal) {
-  if (shuttingDown) return;
-  shuttingDown = true;
-  console.log(`\n⏹️  Shutting down server (${signal})...`);
+  const PORT = process.env.PORT || 3001;
+  const server = app.listen(PORT, () => {
+    console.log(`\n🚀 Chatbot AI API started`);
+    console.log(`📍 Server running on http://localhost:${PORT}`);
+    console.log(`🌐 Frontend can connect to: http://localhost:${PORT}/chat`);
+    console.log(`🔑 Groq: ${groqReady ? '✅ Connected' : '❌ NOT connected'}`);
+    console.log(`🔐 CORS: Enabled for development`);
+    console.log(`✨ Press Ctrl+C to stop\n`);
+  });
 
-  const hardTimeout = setTimeout(() => {
-    console.error('⚠️  Graceful shutdown timed out after 10s, forcing exit');
-    process.exit(1);
-  }, 10_000);
-  hardTimeout.unref();
+  // Graceful shutdown
+  let shuttingDown = false;
+  async function gracefulShutdown(signal) {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`\n⏹️  Shutting down server (${signal})...`);
 
-  try {
-    await new Promise((resolve) => {
-      const closeFallback = setTimeout(() => {
-        console.warn('⚠️  Active connections did not close within 5s, closing all connections...');
-        if (typeof server.closeAllConnections === 'function') {
-          server.closeAllConnections();
+    const hardTimeout = setTimeout(() => {
+      console.error('⚠️  Graceful shutdown timed out after 10s, forcing exit');
+      process.exit(1);
+    }, 10_000);
+    hardTimeout.unref();
+
+    try {
+      await new Promise((resolve) => {
+        const closeFallback = setTimeout(() => {
+          console.warn('⚠️  Active connections did not close within 5s, closing all connections...');
+          if (typeof server.closeAllConnections === 'function') {
+            server.closeAllConnections();
+          }
+        }, 5_000);
+        closeFallback.unref();
+
+        server.close(() => {
+          clearTimeout(closeFallback);
+          console.log('✅ Server closed');
+          resolve();
+        });
+
+        if (typeof server.closeIdleConnections === 'function') {
+          server.closeIdleConnections();
         }
-      }, 5_000);
-      closeFallback.unref();
-
-      server.close(() => {
-        clearTimeout(closeFallback);
-        console.log('✅ Server closed');
-        resolve();
       });
 
-      if (typeof server.closeIdleConnections === 'function') {
-        server.closeIdleConnections();
-      }
-    });
-
-    await shutdownLangfuseTracing();
-    clearTimeout(hardTimeout);
-    process.exit(0);
-  } catch (error) {
-    console.error(`❌ Error during graceful shutdown: ${error.message || error}`);
-    clearTimeout(hardTimeout);
-    process.exit(1);
+      await shutdownLangfuseTracing();
+      clearTimeout(hardTimeout);
+      process.exit(0);
+    } catch (error) {
+      console.error(`❌ Error during graceful shutdown: ${error.message || error}`);
+      clearTimeout(hardTimeout);
+      process.exit(1);
+    }
   }
+
+  process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+  process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
 }
 
-process.on('SIGINT', () => gracefulShutdown('SIGINT'));
-process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+module.exports = {
+  app,
+  llmLimiter,
+  uploadLimiter,
+};
