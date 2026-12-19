@@ -52,11 +52,15 @@ describe('server.js rate limiting on LLM and upload routes', () => {
   let app = null;
   let llmLimiter = null;
   let uploadLimiter = null;
-  const originalTrustProxy = process.env.TRUST_PROXY;
+  // Env vars that change server.js config at load time; cleared to exercise defaults
+  const isolatedEnvKeys = ['TRUST_PROXY', 'LLM_RATE_LIMIT_MAX', 'UPLOAD_RATE_LIMIT_MAX'];
+  const originalEnv = Object.fromEntries(isolatedEnvKeys.map((key) => [key, process.env[key]]));
 
   beforeAll(async () => {
-    // Exercise the default: TRUST_PROXY unset
-    delete process.env.TRUST_PROXY;
+    // Exercise the defaults: TRUST_PROXY unset, LLM max 20, upload max 5
+    for (const key of isolatedEnvKeys) {
+      delete process.env[key];
+    }
     for (const modulePath of mockedPaths) {
       cachedOriginals.set(modulePath, require.cache[modulePath]);
       delete require.cache[modulePath];
@@ -182,10 +186,12 @@ describe('server.js rate limiting on LLM and upload routes', () => {
     }
     vi.restoreAllMocks();
 
-    if (originalTrustProxy === undefined) {
-      delete process.env.TRUST_PROXY;
-    } else {
-      process.env.TRUST_PROXY = originalTrustProxy;
+    for (const [key, value] of Object.entries(originalEnv)) {
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
     }
   });
 

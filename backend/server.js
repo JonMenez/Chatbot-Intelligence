@@ -4,6 +4,7 @@ const express = require('express');
 const cors = require('cors');
 const rateLimit = require('express-rate-limit');
 const { parseTrustProxy } = require('#config/trustProxy');
+const { parseRateLimitMax } = require('#config/rateLimit');
 const { isGroqReady } = require('./src/config/groq');
 const { postChat } = require('./src/controllers/chatController');
 const { postRag, initRag } = require('./src/controllers/ragController');
@@ -26,10 +27,12 @@ app.use(cors({
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
-// Rate limiting for LLM and upload endpoints
+// Rate limiting for LLM and upload endpoints.
+// /chat, /rag, and /agent intentionally share a single LLM quota (llmLimiter),
+// so a client cannot multiply its Groq budget by switching endpoints.
 const llmLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
-  max: 20,             // 20 requests per minute per IP
+  max: parseRateLimitMax(process.env.LLM_RATE_LIMIT_MAX, 20, 'LLM_RATE_LIMIT_MAX'), // per IP, default 20
   message: { error: 'Too many requests. Please try again in a minute.' },
   standardHeaders: true,
   legacyHeaders: false,
@@ -37,7 +40,7 @@ const llmLimiter = rateLimit({
 
 const uploadLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
-  max: 5,              // 5 requests per minute per IP
+  max: parseRateLimitMax(process.env.UPLOAD_RATE_LIMIT_MAX, 5, 'UPLOAD_RATE_LIMIT_MAX'), // per IP, default 5
   message: { error: 'Upload limit reached. Please try again in a minute.' },
   standardHeaders: true,
   legacyHeaders: false,
