@@ -6,6 +6,7 @@ build/
 # Environment
 .env
 .env.local
+.env.prod
 
 # Logs
 *.log
