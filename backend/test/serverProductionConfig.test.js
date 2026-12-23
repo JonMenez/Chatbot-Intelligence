@@ -252,7 +252,12 @@ describe('server.js CORS_ORIGINS and ENABLE_UPLOAD integration', () => {
   });
 
   it('returns HTTP 403 on POST /upload when ENABLE_UPLOAD=false without writing any file', async () => {
-    const filesBefore = new Set(fs.existsSync(DOCUMENTS_DIR) ? fs.readdirSync(DOCUMENTS_DIR) : []);
+    const readDocuments = () => (fs.existsSync(DOCUMENTS_DIR) ? fs.readdirSync(DOCUMENTS_DIR) : []);
+    // upload.test.js runs in parallel and writes/deletes notes-<timestamp>-<random>.txt in the same folder.
+    const ignoreParallelUploadTestFiles = (files) =>
+      files.filter((name) => !/^notes-\d+-\d+\.txt$/.test(name));
+
+    const filesBefore = new Set(ignoreParallelUploadTestFiles(readDocuments()));
 
     const ctx = await startServerWithEnv({ ENABLE_UPLOAD: 'false' });
     activeCleanup = ctx.close;
@@ -270,8 +275,10 @@ describe('server.js CORS_ORIGINS and ENABLE_UPLOAD integration', () => {
       error: 'Document upload is disabled.',
     });
 
-    const filesAfter = new Set(fs.existsSync(DOCUMENTS_DIR) ? fs.readdirSync(DOCUMENTS_DIR) : []);
+    const rawFilesAfter = readDocuments();
+    const filesAfter = new Set(ignoreParallelUploadTestFiles(rawFilesAfter));
     expect(filesAfter).toEqual(filesBefore);
+    expect(rawFilesAfter.filter((name) => name.startsWith('blocked'))).toEqual([]);
     expect(ctx.addDocumentSpy).not.toHaveBeenCalled();
     expect(ctx.registerMappingSpy).not.toHaveBeenCalled();
   });
