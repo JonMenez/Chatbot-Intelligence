@@ -50,32 +50,34 @@ Optional variables (`LLM_RATE_LIMIT_MAX`, `GROQ_MODEL`, `GROQ_CRITIQUE_MODEL`, `
 
 Because `ENABLE_UPLOAD=false` in production, documents are managed manually through the `backend_documents` volume mounted at `/app/documents`.
 
-- A newly created volume mounted on `/app/documents` **starts empty and hides the sample files** (`info.txt`, `penguins_test.txt`) baked into the backend image.
+- A newly created **named volume** (`backend_documents`) mounted on `/app/documents` does **not** start empty: Docker pre-populates it with the sample files baked into the backend image (`info.txt`, `penguins_test.txt`).
 - On startup, the backend (`initRag`) ingests `/app/documents` **only when the `chatbot_knowledge` collection in ChromaDB is missing or has 0 chunks**.
 
 ### Loading documents before the first start
 
-Create the volume and copy your `.txt` / `.pdf` files into `/app/documents` before starting `backend`:
+To start with your own `.txt` / `.pdf` files instead of the baked-in sample files, clear `/app/documents` and copy your files into the `backend_documents` volume before starting `backend`:
 
 ```bash
-# 1. Start ChromaDB first (also creates the named volumes)
+# 1. Build backend and start ChromaDB
+docker compose -f docker-compose.prod.yml --env-file .env.prod build backend
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d chromadb
 
-# 2. Copy local documents from ./my-docs into the backend_documents volume
+# 2. Replace the pre-populated sample files with your local documents from ./my-docs
+#    (omit the `rm -rf ... &&` part if you want to keep info.txt and penguins_test.txt)
 docker compose -f docker-compose.prod.yml --env-file .env.prod run --rm --no-deps \
   -v "$(pwd)/my-docs:/import:ro" \
-  --entrypoint sh backend -c 'cp -a /import/. /app/documents/'
+  --entrypoint sh backend -c 'rm -rf /app/documents/* /app/documents/.[!.]* && cp -a /import/. /app/documents/'
 
-# 3. Build and start backend + frontend (backend ingests /app/documents on startup)
+# 3. Start backend + frontend (backend ingests /app/documents on startup)
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
 
 ### Reloading documents after chunks already exist
 
-If `chatbot_knowledge` already contains chunks, copying new files into `/app/documents` and restarting `backend` will **not** re-ingest them. You need `RESET_CHROMA_DB=true` **only when the collection already has chunks, and only once**:
+If `chatbot_knowledge` already contains chunks, updating files in `/app/documents` and restarting `backend` will **not** re-ingest them. You need `RESET_CHROMA_DB=true` **only when the collection already has chunks, and only once**:
 
 ```bash
-# 1. Copy updated files into the backend_documents volume (as in step 2 above)
+# 1. Update or replace files in the backend_documents volume (as in step 2 above)
 
 # 2. Re-ingest once with RESET_CHROMA_DB=true
 RESET_CHROMA_DB=true docker compose -f docker-compose.prod.yml --env-file .env.prod up -d backend
