@@ -128,6 +128,8 @@ Logs: `docker compose logs -f backend` (or `frontend` / `chromadb`). Stop with `
 
 If a container fails because of stale anonymous `node_modules` volumes or an ONNX / Alpine linking error, reset with `docker compose down -v` and rebuild. The backend image must stay on a glibc base (`node:20.19-slim`); Alpine will break the local embedding runtime.
 
+For production deployments (`docker-compose.prod.yml`), see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
 ### Method 2: Hybrid local mode (Node.js + Docker ChromaDB)
 
 ChromaDB still has to run in Docker for RAG to work.
