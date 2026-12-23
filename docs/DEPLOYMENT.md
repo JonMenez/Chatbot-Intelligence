@@ -77,7 +77,10 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 If `chatbot_knowledge` already contains chunks, updating files in `/app/documents` and restarting `backend` will **not** re-ingest them. You need `RESET_CHROMA_DB=true` **only when the collection already has chunks, and only once**:
 
 ```bash
-# 1. Update or replace files in the backend_documents volume (as in step 2 above)
+# 1. Update files in the backend_documents volume:
+#    - To replace all documents: run the step 2 command above as written (it clears /app/documents first).
+#    - To add documents without deleting existing ones: run the same command without the `rm -rf ... &&` part
+#      so the files from ./my-docs are copied alongside the existing ones.
 
 # 2. Re-ingest once with RESET_CHROMA_DB=true
 RESET_CHROMA_DB=true docker compose -f docker-compose.prod.yml --env-file .env.prod up -d backend
