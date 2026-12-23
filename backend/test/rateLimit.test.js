@@ -53,7 +53,13 @@ describe('server.js rate limiting on LLM and upload routes', () => {
   let llmLimiter = null;
   let uploadLimiter = null;
   // Env vars that change server.js config at load time; cleared to exercise defaults
-  const isolatedEnvKeys = ['TRUST_PROXY', 'LLM_RATE_LIMIT_MAX', 'UPLOAD_RATE_LIMIT_MAX'];
+  const isolatedEnvKeys = [
+    'TRUST_PROXY',
+    'LLM_RATE_LIMIT_MAX',
+    'UPLOAD_RATE_LIMIT_MAX',
+    'CORS_ORIGINS',
+    'ENABLE_UPLOAD',
+  ];
   const originalEnv = Object.fromEntries(isolatedEnvKeys.map((key) => [key, process.env[key]]));
 
   beforeAll(async () => {

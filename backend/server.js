@@ -5,6 +5,8 @@ const cors = require('cors');
 const rateLimit = require('express-rate-limit');
 const { parseTrustProxy } = require('#config/trustProxy');
 const { parseRateLimitMax } = require('#config/rateLimit');
+const { parseCorsOrigins } = require('#config/cors');
+const { parseEnableUpload, createUploadEnabledMiddleware } = require('#config/upload');
 const { isGroqReady } = require('./src/config/groq');
 const { postChat } = require('./src/controllers/chatController');
 const { postRag, initRag } = require('./src/controllers/ragController');
@@ -16,11 +18,12 @@ const app = express();
 // Trusting it by default lets clients spoof their IP and bypass rate limiting.
 app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
 
-// CORS configuration - Permissive for development
+// CORS configuration: allow CORS_ORIGINS when set, otherwise local development origins.
+const corsOrigins = parseCorsOrigins(process.env.CORS_ORIGINS);
 app.use(cors({
-  origin: ['http://localhost:3000', 'http://localhost:5173', 'http://127.0.0.1:5173', 'http://127.0.0.1:3000', '*'],
+  origin: corsOrigins,
   methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
-  credentials: false
+  credentials: false,
 }));
 
 // Increase payload size limit
@@ -474,7 +477,10 @@ app.post('/chat', llmLimiter, postChat);
 app.post('/rag', llmLimiter, postRag);
 
 // Document upload endpoint for RAG
-app.post('/upload', uploadLimiter, uploadMiddleware, postUpload);
+// Gate before uploadMiddleware so disabled uploads return 403 and never write files.
+const uploadEnabled = parseEnableUpload(process.env.ENABLE_UPLOAD);
+const requireUploadEnabled = createUploadEnabledMiddleware(uploadEnabled);
+app.post('/upload', requireUploadEnabled, uploadLimiter, uploadMiddleware, postUpload);
 
 // Document list endpoint for RAG
 app.get('/documents', getDocuments);
@@ -516,7 +522,8 @@ if (require.main === module) {
     console.log(`📍 Server running on http://localhost:${PORT}`);
     console.log(`🌐 Frontend can connect to: http://localhost:${PORT}/chat`);
     console.log(`🔑 Groq: ${groqReady ? '✅ Connected' : '❌ NOT connected'}`);
-    console.log(`🔐 CORS: Enabled for development`);
+    console.log(`🔐 CORS: ${corsOrigins.length ? corsOrigins.join(', ') : 'No cross-origin requests allowed'}`);
+    console.log(`📤 Upload: ${uploadEnabled ? 'Enabled' : 'Disabled'}`);
     console.log(`✨ Press Ctrl+C to stop\n`);
   });
 
