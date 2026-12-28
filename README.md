@@ -217,7 +217,7 @@ Current limitations of the running app:
 - The faithfulness eval helper and `POST /rag/evaluate` are not mounted on the running server.
 - Conversation memory is in-process (`MemorySaver`) and is lost on restart.
 - Rate limiting uses the in-memory store, so counters reset on restart and are not shared across multiple backend instances.
-- CI covers the backend only; the frontend has no automated tests yet. Older ad-hoc scripts also remain under `backend/test-*.js`.
+- CI covers the backend only; the frontend has no automated tests yet.
 
 Other known gaps, for a later pass:
 
