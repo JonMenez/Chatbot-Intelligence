@@ -4,7 +4,7 @@
 
 A document-grounded RAG chatbot and a tool-using LangGraph agent, built as a portfolio project to demonstrate practical AI engineering: local embeddings, a custom tool-loop breaker, and a self-critique pass.
 
-**Live demo:** TODO — add a hosted URL here.
+**Live demo:** [https://chat.joangimenez.dev](https://chat.joangimenez.dev) (hosted with Docker Compose + Caddy on Oracle Cloud; preloaded sample documents, `POST /upload` disabled in production, 20 req/min rate limit).
 
 ## What it does
 
@@ -224,13 +224,13 @@ Other known gaps, for a later pass:
 - Local `docker-compose.yml` runs the `dev` stage of `frontend/Dockerfile` (Vite dev server) and bind-mounts source directories; `docker-compose.prod.yml` builds the `prod` Nginx stage without source bind-mounts (`ENABLE_UPLOAD=false`, loopback-bound ports), leaving HTTPS/TLS termination to an external reverse proxy or hosting platform (see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)).
 - The `Discover` and `Profile` UI pages are placeholders.
 
-Roadmap (not implemented here): mount and document the eval endpoint and publish a faithfulness table; stream intermediate tool events in agent mode; persist session memory; add frontend tests to CI; ship a hosted demo.
+Roadmap (not implemented here): mount and document the eval endpoint and publish a faithfulness table; stream intermediate tool events in agent mode; persist session memory; add frontend tests to CI.
 
 ## Demo
 
 TODO: add a short GIF showing a document upload, a RAG question with sources, and an agent turn that uses a tool.
 
-TODO: add a hosted demo URL.
+- Live demo: [https://chat.joangimenez.dev](https://chat.joangimenez.dev)
 
 ## Evaluation
 
