@@ -42,6 +42,7 @@ export function useChat({ initialChat } = {}) {
   }, []);
 
   useEffect(() => {
+    if (chat.length <= 1) return;
     scrollToBottom();
   }, [chat, scrollToBottom]);
 

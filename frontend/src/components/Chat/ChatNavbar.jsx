@@ -8,7 +8,7 @@ const navItems = [
 export function ChatNavbar({ shellClassName }) {
   return (
     <nav className="fixed top-0 left-0 right-0 z-50 ghost-border border-x-0 border-t-0 bg-background/80 backdrop-blur-xl">
-      <div className={`flex justify-between items-center gap-2 sm:gap-4 py-3.5 sm:py-4 ${shellClassName}`}>
+      <div className={`flex justify-between items-center gap-2 sm:gap-4 py-2.5 sm:py-4 ${shellClassName}`}>
         <div className="flex items-center min-w-0 flex-1">
           <Link
             to="/chat"
@@ -35,7 +35,7 @@ export function ChatNavbar({ shellClassName }) {
               key={item.path}
               to={item.path}
               className={({ isActive }) =>
-                `inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 rounded-full font-label text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.12em] sm:tracking-[0.14em] transition-all duration-200 ${
+                `inline-flex items-center gap-1 sm:gap-2 px-2 sm:px-3.5 py-1 sm:py-1.5 rounded-full font-label text-[9px] sm:text-[11px] font-semibold uppercase tracking-[0.12em] sm:tracking-[0.14em] transition-all duration-200 ${
                   isActive
                     ? 'bg-primary/10 text-primary border border-primary/25 shadow-[0_0_15px_rgba(89,231,252,0.15)]'
                     : 'text-on-surface-variant/65 border border-transparent hover:text-on-surface hover:bg-surface-variant/30 active:scale-95'
@@ -45,7 +45,7 @@ export function ChatNavbar({ shellClassName }) {
               {({ isActive }) => (
                 <>
                   <span
-                    className="material-symbols-outlined text-[18px]"
+                    className="material-symbols-outlined text-[15px] sm:text-[18px]"
                     style={isActive ? { fontVariationSettings: "'FILL' 1" } : undefined}
                     aria-hidden
                   >

@@ -11,7 +11,7 @@ export default function ChatPage() {
   return (
     <>
       <main
-        className={`relative flex-1 overflow-y-auto min-h-0 pt-[5.25rem] md:pt-24 pb-44 md:pb-40 ${shell} flex flex-col`}
+        className={`relative flex-1 overflow-y-auto min-h-0 pt-20 md:pt-24 pb-44 md:pb-40 ${shell} flex flex-col`}
       >
         <div className="ethereal-ambient ethereal-ambient--a" aria-hidden />
         <div className="ethereal-ambient ethereal-ambient--b" aria-hidden />

@@ -25,18 +25,18 @@ export default function MemoryPage() {
 
   return (
     <main
-      className={`relative flex-1 overflow-y-auto min-h-0 pt-[5.25rem] md:pt-24 pb-44 md:pb-40 ${shell} flex flex-col`}
+      className={`relative flex-1 overflow-y-auto min-h-0 pt-20 md:pt-24 pb-44 md:pb-40 ${shell} flex flex-col`}
     >
       <div className="ethereal-ambient ethereal-ambient--a" aria-hidden />
       <div className="ethereal-ambient ethereal-ambient--b" aria-hidden />
 
-      <div className="animate-fade-in w-full max-w-2xl mx-auto mt-6">
-        <div className="flex items-center gap-4 mb-8">
-          <span className="material-symbols-outlined text-primary/80 text-4xl" style={{ fontVariationSettings: "'FILL' 1" }}>
+      <div className="animate-fade-in w-full max-w-2xl mx-auto mt-3 sm:mt-6">
+        <div className="flex items-center gap-3 sm:gap-4 mb-6 sm:mb-8">
+          <span className="material-symbols-outlined text-primary/80 text-3xl sm:text-4xl" style={{ fontVariationSettings: "'FILL' 1" }}>
             database
           </span>
           <div>
-            <h1 className="text-2xl font-headline font-bold text-on-surface text-glow">
+            <h1 className="text-xl sm:text-2xl font-headline font-bold text-on-surface text-glow">
               Memory Core
             </h1>
             <p className="text-on-surface-variant text-sm">
@@ -45,7 +45,7 @@ export default function MemoryPage() {
           </div>
         </div>
 
-        <div className="glass-panel ghost-border rounded-2xl overflow-hidden p-6 shadow-xl">
+        <div className="glass-panel ghost-border rounded-2xl overflow-hidden p-4 sm:p-6 shadow-xl">
           <h2 className="text-lg font-headline font-semibold text-on-surface mb-4">Indexed Documents</h2>
           
           {loading ? (
@@ -60,7 +60,7 @@ export default function MemoryPage() {
           ) : (
             <div className="flex flex-col gap-3">
               {documents.map(doc => (
-                <div key={doc.id} className="flex items-center justify-between p-4 rounded-xl bg-surface-variant/20 hover:bg-surface-variant/40 border border-white/5 transition-colors group">
+                <div key={doc.id} className="flex items-center justify-between p-3 sm:p-4 rounded-xl bg-surface-variant/20 hover:bg-surface-variant/40 border border-white/5 transition-colors group">
                   <div className="flex items-center gap-3 overflow-hidden">
                     <span className="material-symbols-outlined text-primary/60 group-hover:text-primary transition-colors">
                       description

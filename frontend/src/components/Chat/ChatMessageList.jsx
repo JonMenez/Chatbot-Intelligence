@@ -9,7 +9,7 @@ function MessageBubbleAi({ content, confidence, sources, usedTools }) {
           Intelligence
         </span>
       </div>
-      <div className="message-ai px-5 py-3.5 rounded-[2rem] text-[15px] leading-[1.6] text-on-surface ghost-border glass-panel shadow-[inset_0_2px_10px_rgba(255,255,255,0.03)]">
+      <div className="message-ai px-4 py-2.5 sm:px-5 sm:py-3.5 rounded-2xl sm:rounded-[2rem] text-sm sm:text-[15px] leading-[1.6] text-on-surface ghost-border glass-panel shadow-[inset_0_2px_10px_rgba(255,255,255,0.03)]">
         <Markdown text={content} />
       </div>
 
@@ -71,7 +71,7 @@ function MessageBubbleUser({ content }) {
           You
         </span>
       </div>
-      <div className="message-user px-5 py-3.5 rounded-[2rem] text-[15px] leading-[1.6] text-on-surface ghost-border glass-panel opacity-90">
+      <div className="message-user px-4 py-2.5 sm:px-5 sm:py-3.5 rounded-2xl sm:rounded-[2rem] text-sm sm:text-[15px] leading-[1.6] text-on-surface ghost-border glass-panel opacity-90">
         {content}
       </div>
     </div>
@@ -87,7 +87,7 @@ function ChatLoadingBubble({ statusMessage = "Ethereal is thinking..." }) {
           Intelligence
         </span>
       </div>
-      <div className="message-ai px-5 py-3.5 rounded-[2rem] ghost-border glass-panel shadow-[inset_0_2px_10px_rgba(255,255,255,0.03)] flex items-center gap-4">
+      <div className="message-ai px-4 py-2.5 sm:px-5 sm:py-3.5 rounded-2xl sm:rounded-[2rem] ghost-border glass-panel shadow-[inset_0_2px_10px_rgba(255,255,255,0.03)] flex items-center gap-3 sm:gap-4">
         <div className="flex gap-2">
           {[0, 200, 400].map((delay) => (
             <div
@@ -98,7 +98,7 @@ function ChatLoadingBubble({ statusMessage = "Ethereal is thinking..." }) {
           ))}
         </div>
         {statusMessage && (
-          <span className="text-[14px] font-medium text-on-surface-variant/80 tracking-wide font-body">
+          <span className="text-[13px] sm:text-[14px] font-medium text-on-surface-variant/80 tracking-wide font-body">
             {statusMessage}
           </span>
         )}
@@ -109,7 +109,7 @@ function ChatLoadingBubble({ statusMessage = "Ethereal is thinking..." }) {
 
 export function ChatMessageList({ chat, messagesEndRef }) {
   return (
-    <div className="relative space-y-8">
+    <div className="relative space-y-6 sm:space-y-8">
       {chat.map((msg, idx) => {
         // Show loading bubble with dynamic text for streaming messages that haven't received actual content yet
         if (msg.type === 'ai' && msg.isStreaming && !msg.content) {
