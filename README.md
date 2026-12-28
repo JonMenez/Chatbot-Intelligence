@@ -63,19 +63,32 @@ The agent invocation also sets `recursionLimit: 20`. A small wrapper around the 
 
 ```mermaid
 flowchart TD
-    UI["React UI"]
-    RAG["Direct RAG pipeline"]
-    Agent["LangGraph ReAct agent"]
-    Hook["postModelHook"]
-    Critique["Self-critique pass"]
-    Tools["search_knowledge_base / registry_tool / calculator_tool"]
-    Embed["Local embeddings all-MiniLM-L6-v2"]
-    Chroma["ChromaDB"]
-    Langfuse["Langfuse optional"]
+    subgraph Frontend["Frontend"]
+        UI["React UI"]
+    end
 
-    UI -->|"POST /rag"| RAG
-    UI -->|"POST /agent/chat/stream"| Agent
-    UI -->|"POST /upload"| RAG
+    subgraph Backend["Backend / Express API"]
+        API["Express API + Rate Limiting (20 req/min LLM, 5 req/min /upload)"]
+        RAG["Direct RAG pipeline"]
+        Agent["LangGraph ReAct agent"]
+        Hook["postModelHook"]
+        Tools["search_knowledge_base / registry_tool / calculator_tool"]
+        Critique["Self-critique pass"]
+        Embed["Local embeddings (all-MiniLM-L6-v2)"]
+    end
+
+    subgraph Storage["Storage"]
+        Chroma["ChromaDB"]
+    end
+
+    subgraph External["External Services"]
+        Groq["Groq API"]
+        Langfuse["Langfuse (optional)"]
+    end
+
+    UI -->|"POST /rag, /agent/chat/stream, /upload"| API
+    API -->|"POST /rag, /upload"| RAG
+    API -->|"POST /agent/chat/stream"| Agent
     Agent --> Hook
     Hook --> Agent
     Agent --> Tools
@@ -84,6 +97,9 @@ flowchart TD
     RAG --> Embed
     Embed --> Chroma
     RAG --> Chroma
+    Agent -->|"openai/gpt-oss-20b"| Groq
+    Critique -->|"openai/gpt-oss-20b"| Groq
+    RAG -->|"openai/gpt-oss-120b"| Groq
     Agent -.-> Langfuse
     RAG -.->|"SSE tokens"| UI
     Critique -.->|"SSE thinking, stream, final_response"| UI
@@ -205,10 +221,10 @@ Current limitations of the running app:
 
 Other known gaps, for a later pass:
 
-- The frontend Dockerfile runs the Vite dev server, not a production build. The backend image runs `node server.js` with production dependencies only, but Docker Compose bind-mounts the source for local development.
+- Local `docker-compose.yml` runs the `dev` stage of `frontend/Dockerfile` (Vite dev server) and bind-mounts source directories; `docker-compose.prod.yml` builds the `prod` Nginx stage without source bind-mounts (`ENABLE_UPLOAD=false`, loopback-bound ports), leaving HTTPS/TLS termination to an external reverse proxy or hosting platform (see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)).
 - The `Discover` and `Profile` UI pages are placeholders.
 
-Roadmap (not implemented here): mount and document the eval endpoint and publish a faithfulness table; stream intermediate tool events in agent mode; persist session memory; add frontend tests to CI; ship a hosted demo and a production frontend image.
+Roadmap (not implemented here): mount and document the eval endpoint and publish a faithfulness table; stream intermediate tool events in agent mode; persist session memory; add frontend tests to CI; ship a hosted demo.
 
 ## Demo
 
