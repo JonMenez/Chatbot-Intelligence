@@ -6,6 +6,8 @@ A document-grounded RAG chatbot and a tool-using LangGraph agent, built as a por
 
 **Live demo:** [https://chat.joangimenez.dev](https://chat.joangimenez.dev) (hosted with Docker Compose + Caddy on Oracle Cloud; preloaded sample documents, `POST /upload` disabled in production, 20 req/min rate limit).
 
+![Chatbot-Intelligence live demo](docs/demo.gif)
+
 ## What it does
 
 The React UI (`frontend/src/hooks/useChat.js`) exposes two modes:
@@ -225,12 +227,6 @@ Other known gaps, for a later pass:
 - The `Discover` and `Profile` UI pages are placeholders.
 
 Roadmap (not implemented here): mount and document the eval endpoint and publish a faithfulness table; stream intermediate tool events in agent mode; persist session memory; add frontend tests to CI.
-
-## Demo
-
-TODO: add a short GIF showing a document upload, a RAG question with sources, and an agent turn that uses a tool.
-
-- Live demo: [https://chat.joangimenez.dev](https://chat.joangimenez.dev)
 
 ## Evaluation
 
