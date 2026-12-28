@@ -12,7 +12,7 @@ export function ChatComposer({ message, setMessage, loading, uploading, uploaded
   };
 
   return (
-    <div className="fixed bottom-12 left-0 right-0 z-40 px-6 pointer-events-none">
+    <div className="fixed bottom-4 sm:bottom-6 left-0 right-0 z-40 px-6 pointer-events-none">
       <div className="max-w-4xl mx-auto w-full pointer-events-auto flex flex-col gap-3">
         
         {/* Uploaded files in memory */}
